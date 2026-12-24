@@ -1,0 +1,10 @@
+{
+  "env": {
+    "ADMIN_APP_URL": "https://app.smoke.test",
+    "OPERATOR_AUTH_URL": "{core}",
+    "ADMIN_OAUTH_CLIENT_SECRET": "{clientSecret}",
+    "ADMIN_SESSION_SECRET": "{random}"
+  },
+  "page": "/signed-out",
+  "health": "/api/health"
+}

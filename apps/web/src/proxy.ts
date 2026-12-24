@@ -1,6 +1,7 @@
 import { applySessionCookies, forwardSessionCookie } from "@monorise-team/auth/operator";
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuth } from "@/server/auth";
+import { config as serverConfig } from "@/server/config";
 
 /** Strony dostępne bez logowania. */
 const PUBLIC_PAGES = new Set(["/signed-out"]);
@@ -17,7 +18,8 @@ export async function proxy(request: NextRequest) {
   const auth = getAuth();
   const session = await auth.getSession(request).catch(() => null);
   if (!session) {
-    const signIn = new URL("/api/auth/sign-in", request.url);
+    // Adres z ustawień: w kontenerze `request.url` wskazuje jego adres wewnętrzny, a nie adres panelu
+    const signIn = new URL("/api/auth/sign-in", serverConfig.appUrl);
     signIn.searchParams.set("returnTo", `${pathname}${search}`);
     return NextResponse.redirect(signIn);
   }
