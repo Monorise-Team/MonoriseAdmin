@@ -1,7 +1,7 @@
 name: Containers
 
 # Obraz panelu dla AWS (ADR-0125): wspólny przepis i próba z Monorise-Team/.github, opis
-# panelu w apps/web/container.json. Nic nie wysyła.
+# panelu w apps/web/container.json. Nic nie wysyła; wdraża deploy-preview.yml.
 
 on:
   pull_request:
