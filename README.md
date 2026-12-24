@@ -69,6 +69,7 @@ Panel działa na serwerach jako obraz kontenera (ADR-0125). Workflow `Containers
 
 - Obraz nie zawiera adresów ani sekretów: serwer bierze je ze zmiennych środowiskowych.
 - Wymagane ustawienia wymienia `apps/web/src/server/required-settings.ts`. Gdy na serwerze któregoś brakuje, `/api/health` zwraca błąd, a jego nazwa jest w logach. Nowe wymagane ustawienie dopisz tam i do `container.json`.
+- Na serwery testowe kod wchodzi tylko z gałęzi `preview` (ADR-0097): przy pull requeście wydania albo po `gh workflow run deploy-preview.yml`. Kroki opisuje [README organizacji](https://github.com/Monorise-Team/.github#wdrożenia-na-serwery-testowe).
 
 ## Polecenia
 
