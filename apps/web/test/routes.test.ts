@@ -10,6 +10,7 @@ const ORG = "01936f4e-8a1b-7c3d-9e2f-000000000002";
 const GRANT = "01936f4e-8a1b-7c3d-9e2f-000000000005";
 const REQUEST = "01936f4e-8a1b-7c3d-9e2f-000000000006";
 const OWNER = "01936f4e-8a1b-7c3d-9e2f-000000000007";
+const INVOICE = "01936f4e-8a1b-7c3d-9e2f-000000000008";
 const APP = "http://admin.localhost:3800";
 const CORE = "http://localhost:3200/core/admin/v1";
 
@@ -38,9 +39,14 @@ vi.mock("@/server/auth", () => ({
   }),
 }));
 
+import { POST as saveBillingProfile } from "@/app/api/organizations/[organizationId]/billing-profile/route";
 import { POST as approve } from "@/app/api/organizations/[organizationId]/emergency-access/[requestId]/approve/route";
 import { POST as reject } from "@/app/api/organizations/[organizationId]/emergency-access/[requestId]/reject/route";
 import { POST as requestEmergency } from "@/app/api/organizations/[organizationId]/emergency-access/route";
+import { POST as downloadInvoice } from "@/app/api/organizations/[organizationId]/invoices/[invoiceId]/files/[file]/route";
+import { POST as updatePayment } from "@/app/api/organizations/[organizationId]/invoices/[invoiceId]/payment/route";
+import { POST as previewInvoice } from "@/app/api/organizations/[organizationId]/invoices/preview/route";
+import { POST as addInvoice } from "@/app/api/organizations/[organizationId]/invoices/route";
 import { POST as resetMfa } from "@/app/api/organizations/[organizationId]/owner/mfa-reset/route";
 import { POST as end } from "@/app/api/organizations/[organizationId]/support-access/[grantId]/end/route";
 import { POST as enter } from "@/app/api/organizations/[organizationId]/support-access/[grantId]/enter/route";
@@ -231,6 +237,147 @@ describe("pozostałe formularze", () => {
   });
 });
 
+describe("rozliczenia firmy", () => {
+  const BILLING = `/organizations/${ORG}/billing`;
+  const context = params({ organizationId: ORG });
+  const files = (changes: Partial<Record<"xml" | "upo" | "pdf", File>> = {}) => {
+    const form = new FormData();
+    const all = {
+      xml: new File(["<Faktura/>"], "faktura.xml"),
+      upo: new File(["<Potwierdzenie/>"], "upo.xml"),
+      pdf: new File(["%PDF-1.7"], "faktura.pdf"),
+      ...changes,
+    };
+    for (const [name, file] of Object.entries(all)) form.set(name, file);
+    return form;
+  };
+  /** Formularz wysłany przez `fetch` ze strony. */
+  const send = (body: FormData) =>
+    new Request(`${APP}/api/test`, { method: "POST", headers: { Accept: "application/json" }, body });
+  const base64 = (text: string) => Buffer.from(text).toString("base64");
+  const PAYLOAD = { xml: base64("<Faktura/>"), upo: base64("<Potwierdzenie/>"), pdf: base64("%PDF-1.7") };
+
+  it("pokazuje dane z plików bez zapisywania, a potem dodaje tę samą fakturę", async () => {
+    core.mockReturnValueOnce(data({ number: "FV/1/2026" }));
+    const preview = await previewInvoice(send(files()), context);
+    expect(await sent()).toMatchObject({ call: `POST /organizations/${ORG}/invoices/preview`, body: PAYLOAD });
+    expect(preview.headers.get("cache-control")).toBe("no-store");
+    expect(await preview.json()).toEqual({ ok: true, invoice: { number: "FV/1/2026" } });
+
+    core.mockReturnValueOnce(data({ id: INVOICE }, 201));
+    const added = await addInvoice(send(files()), context);
+    expect(await sent(1)).toMatchObject({ call: `POST /organizations/${ORG}/invoices`, body: PAYLOAD });
+    expect(await added.json()).toEqual({ ok: true, location: `${BILLING}?ok=invoice-added` });
+  });
+
+  it("mówi, którego pliku brakuje albo który jest za duży, bez pytania Core", async () => {
+    const missing = await previewInvoice(send(files({ upo: new File([], "") })), context);
+    expect(missing.status).toBe(422);
+    expect(await missing.json()).toMatchObject({ ok: false, message: "Wybierz plik: UPO." });
+    const large = await addInvoice(
+      send(files({ pdf: new File([new Uint8Array(5 * 1024 ** 2 + 1)], "f.pdf") })),
+      context,
+    );
+    expect(await large.json()).toMatchObject({ message: "Plik „Faktura PDF” może mieć najwyżej 5 MB." });
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it("oddaje wszystkie powody odmowy z Core i zostawia formularz na stronie", async () => {
+    core.mockReturnValueOnce(
+      Response.json(
+        {
+          data: null,
+          meta,
+          error: {
+            code: "VALIDATION_FAILED",
+            message: "Nie można dodać tej faktury",
+            details: [
+              { field: "xml", message: "Sprzedawcą na fakturze nie jest Monorise" },
+              { field: "upo", message: "UPO pochodzi ze środowiska testowego KSeF" },
+            ],
+          },
+        },
+        { status: 422 },
+      ),
+    );
+    const response = await previewInvoice(send(files()), context);
+    expect(response.status).toBe(422);
+    expect(response.headers.get("location")).toBeNull();
+    expect(await response.json()).toEqual({
+      ok: false,
+      error: "VALIDATION_FAILED",
+      message: "Sprzedawcą na fakturze nie jest Monorise; UPO pochodzi ze środowiska testowego KSeF",
+    });
+  });
+
+  it("po wygaśnięciu sesji podaje stronie adres logowania", async () => {
+    auth.failure = new AuthError("UNAUTHENTICATED", "Brak sesji");
+    const response = await previewInvoice(send(files()), context);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      location: `/api/auth/sign-in?returnTo=${encodeURIComponent(BILLING)}`,
+    });
+  });
+
+  it("zapisuje dane do faktury także zwykłym formularzem", async () => {
+    core.mockReturnValueOnce(data({ legalName: "Acme" }));
+    const response = await saveBillingProfile(
+      post({
+        legalName: "Acme Sp. z o.o.",
+        taxId: "123-456-32-18",
+        addressLine1: "Prosta 1",
+        addressLine2: " ",
+        postalCode: "00-001",
+        city: "Warszawa",
+        countryCode: "PL",
+        invoiceEmail: "ksiegowosc@acme.test",
+      }),
+      context,
+    );
+    expect(await sent()).toMatchObject({
+      call: `PUT /organizations/${ORG}/billing-profile`,
+      body: { taxId: "123-456-32-18", addressLine2: null },
+    });
+    expect(location(response)).toBe(`${BILLING}?ok=billing-profile-saved`);
+  });
+
+  it("zapisuje i cofa wpłatę, ale puste pole nie cofa jej przez przypadek", async () => {
+    const invoice = params({ organizationId: ORG, invoiceId: INVOICE });
+    core.mockImplementation(() => data({ id: INVOICE }));
+    const paid = await updatePayment(post({ paidDate: "2026-12-20" }), invoice);
+    expect(await sent()).toMatchObject({
+      call: `PUT /organizations/${ORG}/invoices/${INVOICE}/payment`,
+      body: { paidDate: "2026-12-20" },
+    });
+    expect(location(paid)).toBe(`${BILLING}?ok=invoice-paid`);
+
+    const reverted = await updatePayment(post({ revert: "1" }), invoice);
+    expect(await sent(1)).toMatchObject({ body: { paidDate: null } });
+    expect(location(reverted)).toBe(`${BILLING}?ok=invoice-payment-reverted`);
+
+    const empty = await updatePayment(post({ paidDate: "" }), invoice);
+    expect(detail(empty)).toBe("Podaj datę wpłaty.");
+    expect(core).toHaveBeenCalledTimes(2);
+  });
+
+  it("przekierowuje do pliku z Core i nie przyjmuje innej nazwy pliku", async () => {
+    const url = "https://pliki.monorise.test/invoices/1?podpis=abc";
+    core.mockReturnValueOnce(data({ url, expiresAt: "2026-12-25T12:05:00.000Z" }, 201));
+    const response = await downloadInvoice(post(), params({ organizationId: ORG, invoiceId: INVOICE, file: "pdf" }));
+    expect((await sent()).call).toBe(`POST /organizations/${ORG}/invoices/${INVOICE}/files/pdf/download`);
+    expect(response.headers.get("location")).toBe(url);
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+
+    const other = await downloadInvoice(
+      post({ returnTo: "/retained-invoices" }),
+      params({ organizationId: ORG, invoiceId: INVOICE, file: "../x" }),
+    );
+    expect(location(other)).toBe("/retained-invoices?error=VALIDATION_FAILED");
+    expect(core).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("sesja", () => {
   const context = params({ organizationId: ORG, grantId: GRANT });
 
@@ -251,16 +398,24 @@ describe("sesja", () => {
 it("panel ma ekran albo formularz dla każdej operacji Core", () => {
   // Nowa operacja w Core: dodaj ją w panelu i dopisz tutaj
   expect(Object.keys(CORE_ADMIN_OPERATIONS).sort()).toEqual([
+    "addInvoice",
     "approveEmergencyAccessRequest",
     "createEmergencyAccessRequest",
+    "createInvoiceDownload",
     "createSupportAccessEntry",
     "endSupportAccess",
+    "getBillingProfile",
     "getOrganization",
     "listActiveSupportAccess",
     "listEmergencyAccessRequests",
+    "listOrganizationInvoices",
     "listOrganizationSupportAccess",
     "listOrganizations",
+    "listRetainedInvoices",
+    "previewInvoice",
     "rejectEmergencyAccessRequest",
     "resetOwnerMfa",
+    "updateBillingProfile",
+    "updateInvoicePayment",
   ]);
 });

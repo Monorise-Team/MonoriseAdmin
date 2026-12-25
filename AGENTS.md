@@ -71,7 +71,7 @@ Pod tym blokiem w `AGENTS.md` trzymaj tylko zasady repozytorium i linki; szczeg�
 
 ## Czym jest MonoriseAdmin
 
-Panel operatorów Monorise pod `admin.monorise.studio` (Next.js na Vercel, BFF; lokalnie port 3800), wzorem MonorisePortal. Zakres na start ustala ADR-0119: lista firm bez treści (ADR-0040), zgody na dostęp serwisowy i wejście w trybie wsparcia, dostęp awaryjny z zatwierdzeniem drugiej osoby, reset MFA Ownera. Subskrypcje i płatności dojdą z modułem rozliczeń.
+Panel operatorów Monorise pod `admin.monorise.studio` (Next.js w kontenerze na AWS, BFF; lokalnie port 3800), wzorem MonorisePortal. Zakres na start ustala ADR-0119: lista firm bez treści (ADR-0040), zgody na dostęp serwisowy i wejście w trybie wsparcia, dostęp awaryjny z zatwierdzeniem drugiej osoby, reset MFA Ownera. ADR-0127 dodaje rozliczenia: dane do faktury, faktury z KSeF i wpłaty.
 
 ## Zasady
 
@@ -79,6 +79,6 @@ Panel operatorów Monorise pod `admin.monorise.studio` (Next.js na Vercel, BFF; 
 2. **Logowanie tylko przez instancję operatorów** (ADR-0025, `apps/operator-auth` w MonoriseCore) i `@monorise-team/auth/operator`. Panel nie używa logowania klientów, `@monorise-team/auth/next` ani `@monorise-team/permissions`.
 3. **Zasad pilnuje Core** (dwie osoby przy dostępie awaryjnym, ważność zgody, dziennik firmy). Panel tylko ukrywa to, czego operator nie może zrobić.
 4. **Bilet wejścia w tryb wsparcia** trafia wyłącznie do ukrytego pola formularza `POST` na stronie z `Cache-Control: no-store`. Nigdy do adresu, dziennika, ciasteczka ani komunikatu. Polityka `Referrer-Policy` musi zostawić nagłówek `Origin`, bo Core go sprawdza.
-5. **Formularze działają bez JavaScriptu** i idą przez wspólny `formAction` (`apps/web/src/server/form.ts`), który sprawdza sesję i pochodzenie żądania.
+5. **Formularze działają bez JavaScriptu** i idą przez wspólny `formAction` (`apps/web/src/server/form.ts`), który sprawdza sesję i pochodzenie żądania. Wyjątkiem jest dodawanie faktury, bo pliki czekają w przeglądarce na sprawdzenie danych; `fetch` też idzie przez `formAction`.
 6. **Wygląd** tylko z `@monorise-team/ui`; teksty po polsku, prosto i neutralnie płciowo.
 7. Zmiany w logowaniu i dostępie do danych firm scalamy dopiero po zgodzie właściciela projektu.

@@ -1,5 +1,6 @@
 import { Badge, Button, TextArea } from "@monorise-team/ui";
 import type { AdminOrganizationDetails } from "@monorise-team/sdk/admin";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActiveGrant } from "@/components/ActiveGrant";
 import { EmergencyRequestForm } from "@/components/EmergencyRequestForm";
@@ -12,7 +13,7 @@ import { OPERATOR_TEXT_MAX_LENGTH, OPERATOR_TEXT_MIN_LENGTH } from "@/lib/emerge
 import { formatDate, formatDateTime, productNames } from "@/lib/format";
 import { isId } from "@/lib/ids";
 import { ORGANIZATION_STATUSES, ownerMfaResetBlock } from "@/lib/organizations";
-import { organizationPath } from "@/lib/paths";
+import { billingPath, organizationPath } from "@/lib/paths";
 import { grantEnd, grantTitle } from "@/lib/support-access";
 import { load, requirePageSession } from "@/server/page";
 
@@ -55,6 +56,12 @@ export default async function OrganizationPage({ params, searchParams }: Props) 
             ["Czynne konta", data.activeAccounts],
             ["Założona", formatDate(data.createdAt)],
             ...(data.deletionScheduledAt ? [["Usunięcie danych", formatDate(data.deletionScheduledAt)] as const] : []),
+            [
+              "Rozliczenia",
+              <Link key="billing" href={billingPath(organizationId)} className="underline underline-offset-2">
+                Dane do faktury i faktury
+              </Link>,
+            ],
           ]}
         />
       </Section>
