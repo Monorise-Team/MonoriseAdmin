@@ -21,7 +21,13 @@ import {
 import { Building2, LifeBuoy, LogOut, Settings, Siren } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { EMERGENCY_ACCESS_PATH, ORGANIZATIONS_PATH, SETTINGS_PATH, SUPPORT_ACCESS_PATH } from "@/lib/paths";
+import {
+  EMERGENCY_ACCESS_PATH,
+  ORGANIZATIONS_PATH,
+  RETAINED_INVOICES_PATH,
+  SETTINGS_PATH,
+  SUPPORT_ACCESS_PATH,
+} from "@/lib/paths";
 
 interface Section {
   href: string;
@@ -60,8 +66,10 @@ const SETTINGS_SECTION: Section = {
 const ALL_SECTIONS: readonly Section[] = [...SECTIONS, SETTINGS_SECTION];
 
 function isActive(pathname: string, href: string): boolean {
-  // Strona firmy należy do „Firmy”, choć ma adres poza `/`
-  if (href === ORGANIZATIONS_PATH) return pathname === "/" || pathname.startsWith("/organizations/");
+  // Strona firmy i faktury usuniętych firm należą do „Firmy”, choć mają adres poza `/`
+  if (href === ORGANIZATIONS_PATH) {
+    return pathname === "/" || pathname.startsWith("/organizations/") || pathname === RETAINED_INVOICES_PATH;
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

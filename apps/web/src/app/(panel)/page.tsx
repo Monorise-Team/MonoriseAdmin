@@ -5,7 +5,7 @@ import { LoadFailed, Notice } from "@/components/Notice";
 import { Pagination } from "@/components/Pagination";
 import { count, productNames } from "@/lib/format";
 import { ORGANIZATION_STATUSES, SEARCH_MAX_LENGTH, parseSearch } from "@/lib/organizations";
-import { ORGANIZATIONS_PATH, organizationPath } from "@/lib/paths";
+import { ORGANIZATIONS_PATH, RETAINED_INVOICES_PATH, organizationPath } from "@/lib/paths";
 import { load, requirePageSession } from "@/server/page";
 
 interface Props {
@@ -82,6 +82,13 @@ export default async function OrganizationsPage({ searchParams }: Props) {
             nextCursor={organizations.data.nextCursor}
           />
         </>
+      )}
+      {organizations.ok && (
+        <p className="text-sm text-text-tertiary">
+          <Link href={RETAINED_INVOICES_PATH} className="underline underline-offset-2">
+            Faktury usuniętych firm
+          </Link>
+        </p>
       )}
     </>
   );

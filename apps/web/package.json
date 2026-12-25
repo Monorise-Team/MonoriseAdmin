@@ -13,10 +13,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@monorise-team/auth": "0.0.1-dev.73",
-    "@monorise-team/config": "0.0.1-dev.73",
-    "@monorise-team/sdk": "0.0.1-dev.73",
-    "@monorise-team/ui": "0.0.1-dev.73",
+    "@monorise-team/auth": "0.0.1-dev.75",
+    "@monorise-team/config": "0.0.1-dev.75",
+    "@monorise-team/sdk": "0.0.1-dev.75",
+    "@monorise-team/ui": "0.0.1-dev.75",
     "lucide-react": "^1.77.0",
     "next": "^16.4.5",
     "react": "^19.3.1",

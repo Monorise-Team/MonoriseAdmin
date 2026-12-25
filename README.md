@@ -1,16 +1,18 @@
 # MonoriseAdmin
 
-Panel operatorów Monorise (`admin.monorise.studio`): firmy, dostęp serwisowy za zgodą Ownera, dostęp awaryjny i reset MFA Ownera ([ADR-0119](https://github.com/Monorise-Team/MonoriseDocumentation/blob/main/adr/ADR-0119-support-access-grants.md)). Panel nie ma własnej bazy ani danych z produktów: wszystko robi przez wejście administracyjne MonoriseCore (`/core/admin/v1`), a operator loguje się tylko kluczem dostępu ([ADR-0025](https://github.com/Monorise-Team/MonoriseDocumentation/blob/main/adr/ADR-0025-operator-authentication.md)).
+Panel operatorów Monorise (`admin.monorise.studio`): firmy, dostęp serwisowy za zgodą Ownera, dostęp awaryjny, reset MFA Ownera ([ADR-0119](https://github.com/Monorise-Team/MonoriseDocumentation/blob/main/adr/ADR-0119-support-access-grants.md)) i faktury z KSeF ([ADR-0127](https://github.com/Monorise-Team/MonoriseDocumentation/blob/main/adr/ADR-0127-subscription-invoices-ksef-portal-fynrafinance.md)). Panel nie ma własnej bazy ani danych z produktów: wszystko robi przez wejście administracyjne MonoriseCore (`/core/admin/v1`), a operator loguje się tylko kluczem dostępu ([ADR-0025](https://github.com/Monorise-Team/MonoriseDocumentation/blob/main/adr/ADR-0025-operator-authentication.md)).
 
 ## Co jest w panelu
 
 - **Firmy** (`/`): lista z wyszukiwaniem po nazwie i domenie: stan, domena główna, liczba czynnych kont, aplikacje.
 - **Strona firmy** (`/organizations/{id}`): domeny, aplikacje, Owner, dostępy tej firmy, reset MFA Ownera i prośba o dostęp awaryjny.
+- **Rozliczenia firmy** (`/organizations/{id}/billing`): dane do faktury, dodawanie faktury z trzech plików, lista faktur ze stanem płatności, pobieranie plików i data wpłaty.
+- **Faktury usuniętych firm** (`/retained-invoices`, odnośnik pod listą firm): faktury, które przechowujemy po usunięciu danych firmy, z datą końca.
 - **Dostęp serwisowy** (`/support-access`): czynne dostępy ze wszystkich firm, wejście do aplikacji i zakończenie dostępu przed czasem.
 - **Dostęp awaryjny** (`/emergency-access`): prośby, decyzja drugiej osoby i historia. Liczba na pasku to prośby, które czekają.
 - **Ustawienia** (`/settings`): wygląd zapisany w tej przeglądarce.
 
-Treści z produktów (wpisów czasu, zadań, dokumentów) panel nie pokazuje nigdy ([ADR-0040](https://github.com/Monorise-Team/MonoriseDocumentation/blob/main/adr/ADR-0040-support-access-consent.md)). Subskrypcje i płatności dojdą z modułem rozliczeń.
+Treści z produktów (wpisów czasu, zadań, dokumentów) panel nie pokazuje nigdy ([ADR-0040](https://github.com/Monorise-Team/MonoriseDocumentation/blob/main/adr/ADR-0040-support-access-consent.md)).
 
 ### Przykład: wejście za zgodą
 
@@ -27,11 +29,21 @@ Tylko przy ataku, awarii z utratą danych albo nakazie sądu. Jan opisuje powód
 
 Anna zgubiła telefon z kodami. Jan oddzwania na numer z umowy, sprawdza tożsamość, opisuje to w formularzu i resetuje MFA. Core usuwa aplikację z kodami, kody zapasowe i klucze dostępu, kończy sesje Anny i wysyła jej e-mail. Opis Jana widzi firma w dzienniku, więc nie wpisuj tam numerów dokumentów.
 
+### Przykład: faktura za Monorise
+
+1. Jan wystawia fakturę w programie do faktur, a ten wysyła ją do KSeF. Jan pobiera z niego trzy pliki: XML, UPO i PDF.
+2. Na stronie Acme otwiera „Rozliczenia”. Jeśli firma nie ma danych do faktury, najpierw je wpisuje, bo Core porównuje NIP nabywcy z plikiem.
+3. Wybiera pliki i klika „Sprawdź pliki”. Panel pokazuje kwotę, termin i numer KSeF, a niczego jeszcze nie zapisuje.
+4. Klika „Dodaj fakturę”. Acme widzi ją w Portalu, a osoby od rozliczeń dostają e-mail.
+5. Po przelewie Jan podaje datę wpłaty z wyciągu. Pomyłkę cofa przyciskiem „Cofnij wpłatę”.
+
+Dodanej faktury nie można zmienić ani usunąć. Błąd na fakturze poprawia korekta, którą dodaje się tak samo.
+
 ## Jak to działa
 
 1. **Sesja.** `@monorise-team/auth/operator`: logowanie w `apps/operator-auth` (MonoriseCore) i zaszyfrowane ciasteczko `HttpOnly` ([ADR-0098](https://github.com/Monorise-Team/MonoriseDocumentation/blob/main/adr/ADR-0098-bff-encrypted-cookie-session.md)) na 12 godzin. `apps/web/src/proxy.ts` sprawdza ją przed każdą stroną. Wylogowanie kończy też sesję logowania operatorów.
 2. **Dane.** `@monorise-team/sdk/admin` z tokenem operatora. Zasad (dwie osoby, ważność zgody, dziennik firmy) pilnuje Core.
-3. **Formularze.** Zwykłe `POST` na trasy w `apps/web/src/app/api/**`, przez wspólny `formAction` (`apps/web/src/server/form.ts`). Działają bez JavaScriptu i wracają z `?ok=` albo `?error=`.
+3. **Formularze.** Zwykłe `POST` na trasy w `apps/web/src/app/api/**`, przez wspólny `formAction` (`apps/web/src/server/form.ts`). Działają bez JavaScriptu i wracają z `?ok=` albo `?error=`. Wyjątkiem jest dodawanie faktury: pliki czekają w przeglądarce, aż operator obejrzy odczytane dane, więc wysyła je `fetch` (`AddInvoiceForm`).
 4. **Wejście w tryb wsparcia.** Trasa `…/support-access/{id}/enter` prosi Core o jednorazowy bilet (ważny minutę) i odpowiada stroną z formularzem, który sam wysyła bilet pod `/support/enter` logowania klientów (`apps/web/src/server/support-entry.ts`). Bilet nigdy nie trafia do adresu, ciasteczka ani dziennika.
 
 ## Uruchomienie lokalne

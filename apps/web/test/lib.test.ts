@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseEmergencyForm, parseOperatorText } from "@/lib/emergency-access";
-import { count } from "@/lib/format";
+import { count, formatAmount, formatDay, today } from "@/lib/format";
 import { errorMessage, formatCoreErrorDetail, okMessage } from "@/lib/messages";
 import { ownerMfaResetBlock, parseSearch } from "@/lib/organizations";
 import { listHref, returnPath } from "@/lib/paths";
@@ -18,7 +18,9 @@ describe("returnPath", () => {
   it("przyjmuje tylko znane strony panelu", () => {
     expect(returnPath("/support-access")).toBe("/support-access");
     expect(returnPath("/emergency-access")).toBe("/emergency-access");
+    expect(returnPath("/retained-invoices")).toBe("/retained-invoices");
     expect(returnPath(`/organizations/${ACME}`)).toBe(`/organizations/${ACME}`);
+    expect(returnPath(`/organizations/${ACME}/billing`)).toBe(`/organizations/${ACME}/billing`);
   });
 
   it.each([
@@ -27,9 +29,24 @@ describe("returnPath", () => {
     "/api/auth/sign-out",
     "/organizations/abc",
     `/organizations/${ACME}/x`,
+    `/organizations/${ACME}/billing/x`,
+    "/organizations/abc/billing",
     null,
   ])("odrzuca %s", (value) => {
     expect(returnPath(value)).toBeUndefined();
+  });
+});
+
+describe("kwoty i dni faktury", () => {
+  it("dzieli grosze i zostawia minus korekty", () => {
+    expect(formatAmount(123_000, "PLN").replace(/\s/g, " ")).toBe("1230,00 zł");
+    expect(formatAmount(-24_600, "PLN").replace(/\s/g, " ")).toBe("-246,00 zł");
+    expect(formatAmount(50, "EUR").replace(/\s/g, " ")).toBe("0,50 €");
+  });
+
+  it("nie przesuwa dnia i liczy dzisiejszą datę w Polsce", () => {
+    expect(formatDay("2026-12-31")).toBe("31 grudnia 2026");
+    expect(today(new Date("2026-12-25T23:30:00.000Z"))).toBe("2026-12-26");
   });
 });
 
